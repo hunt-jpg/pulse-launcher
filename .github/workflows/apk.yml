@@ -1,0 +1,46 @@
+name: APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
+      CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+    steps:
+      - name: Baixar codigo base
+        run: |
+          git init -q src && cd src
+          git remote add origin https://github.com/ZalithLauncher/ZalithLauncher2
+          git fetch -q --depth 1 origin 8b4ce4466a736f1afb8d5d3b0d28434a0df23f1f
+          git checkout -q FETCH_HEAD
+          git submodule update --init --recursive --depth 1
+      - name: Aplicar nome proprio
+        working-directory: src/ZalithLauncher
+        run: |
+          sed -i 's/^launcher_name=.*/launcher_name=Pulse-Unofficial-Modified-Version/' gradle.properties
+          sed -i 's/^launcher_app_name=.*/launcher_app_name=Pulse Launcher (Unofficial Modified Version)/' gradle.properties
+          sed -i 's/^launcher_short_name=.*/launcher_short_name=Pulse/' gradle.properties
+          sed -i "s#^url_home=.*#url_home=https://github.com/${GITHUB_REPOSITORY}#" gradle.properties
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: NDK
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          if [ -z "$ndk" ] || [ ! -f "$ndk/source.properties" ]; then
+            sdkmanager --install "ndk;27.0.12077973"
+            ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Compilar
+        working-directory: src
+        run: |
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:assembleDebug -Darch=arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: src/ZalithLauncher/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
